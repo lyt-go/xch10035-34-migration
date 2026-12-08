@@ -77,3 +77,24 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 有机质迁移与单位核对（S7 场景）
+
+`backend/app/migration/` 实现旧 SQLite 文本有机质含量 →「数值 + 单位 + 原文」
+新版检测格式的迁移，以及单位核对回执、旧端/新秤双渠道领料的版本冲突裁决。
+完整规则、时间线结论与接口清单见 [`backend/MIGRATION.md`](backend/MIGRATION.md)。
+
+```bash
+# 生成含 TREE-0001 / 化验 S7 = 1.6% 的旧版 SQLite 样例
+python3 scripts/build_legacy_db.py
+# 重演并断言完整 S7 时间线（暂停 S7 → 旧单 R1/O1 → 21 g/kg 更正 →
+# 版本冲突 → 冻结完成/交回 → 恢复幂等 → 复核 21 g/kg 生效 → 新秤签领）
+backend/.venv/bin/python scripts/run_s7_scenario.py
+# 后端全量测试（含 tests/test_om_migration.py 的迁移用例）
+cd backend && .venv/bin/python -m pytest tests/ -q
+```
+
+HTTP 接口挂在 `/api/om-migration/*`（另有 `/api/migration/*` 别名），
+例如 `POST /api/om-migration/start {"pause_after":"S7"}`、
+`POST /api/om-migration/corrections {"assay_no":"S7","raw":"21 g/kg"}`、
+`POST /api/om-migration/new-scale/sign`。
